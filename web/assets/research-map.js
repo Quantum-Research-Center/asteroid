@@ -14,7 +14,6 @@
   let selected = root, visible = nodes, visibleIds = new Set(nodes.map(n => n.id));
   let width = 1, height = 1, scale = 1, offsetX = 0, offsetY = 0, pointer = null, hovered = null;
   let colors, ink, line, paper;
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function palette() {
     const css = getComputedStyle(document.documentElement);
     colors = fields.map((_, i) => css.getPropertyValue(tokens[i]).trim());
@@ -57,6 +56,13 @@
     selected = n;
     if (updateHash) history.replaceState(null, '', '#' + n.id);
     const detail = document.getElementById('atlas-detail'); detail.replaceChildren();
+    const page = document.createElement('a');
+    page.href = new URL(n.href, bookRoot).href;
+    page.textContent = 'Open research page';
+    page.className = 'atlas-page-link';
+    page.setAttribute('aria-label', 'Open research page for ' + n.label);
+    detail.append(page);
+    detail.scrollTop = 0;
     const tag = document.createElement('div'); tag.className = 'atlas-selected-label'; tag.textContent = n.depth ? 'Selected topic' : 'Start exploring'; detail.append(tag);
     const title = document.createElement('h2'); title.textContent = n.label; detail.append(title);
     const description = document.createElement('p'); description.textContent = n.description; detail.append(description);
@@ -66,10 +72,16 @@
       const crumb = document.createElement('p'); crumb.className = 'atlas-crumb'; crumb.textContent = ancestors.join(' / '); detail.append(crumb);
       const heading = document.createElement('h3'); heading.textContent = 'Parent topic'; detail.append(heading, topicButton(byId.get(n.parent)));
     }
-    const heading = document.createElement('h3'); heading.textContent = `Child topics · ${n.children.length}`; detail.append(heading);
-    if (n.children.length) n.children.forEach(child => detail.append(topicButton(child)));
-    else { const note = document.createElement('p'); note.textContent = 'This keyword is a leaf in the current map. Explore its parent for neighboring ideas.'; detail.append(note); }
-    if (n.href) { const link=document.createElement('a'); link.href=new URL(n.href,bookRoot).href; link.textContent='Read the related book section'; detail.append(link); }
+    if (n.children.length) {
+      const heading = document.createElement('h3'); heading.textContent = `Child topics · ${n.children.length}`; detail.append(heading);
+      n.children.forEach(child => detail.append(topicButton(child)));
+    }
+    if (n.reading) {
+      const link = document.createElement('a');
+      link.href = new URL(n.reading, bookRoot).href;
+      link.textContent = 'Read the related book section';
+      detail.append(link);
+    }
     draw();
   }
   function reveal(n) {
@@ -187,11 +199,13 @@
   document.getElementById('atlas-zoom-out').addEventListener('click', () => zoom(.8));
   document.getElementById('atlas-fit').addEventListener('click', fit);
   search.addEventListener('input', () => update(false)); branch.addEventListener('change', () => update()); depth.addEventListener('change', () => update());
-  document.querySelectorAll('[data-topic]').forEach(link => link.addEventListener('click', e => { if(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); reveal(byId.get(link.dataset.topic)); canvas.scrollIntoView({block: 'center', behavior: reduced ? 'instant' : 'smooth'}); }));
   new MutationObserver(() => { palette(); draw(); }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
   new ResizeObserver(() => { const rect = canvas.getBoundingClientRect(); width = rect.width; height = rect.height;
     const dpr = Math.min(devicePixelRatio || 1, 2); canvas.width = width * dpr; canvas.height = height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); fit();
   }).observe(canvas);
-  palette(); update(); select(byId.get(location.hash.slice(1)) || root, false);
+  palette(); update();
+  const initial = byId.get(location.hash.slice(1));
+  select(initial || root, false);
+  if (initial) canvas.scrollIntoView({block: 'center'});
   window.addEventListener('hashchange', () => { const n = byId.get(location.hash.slice(1)); if (n) reveal(n); });
 })();

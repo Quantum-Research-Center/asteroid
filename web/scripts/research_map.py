@@ -4,48 +4,77 @@ import json
 from bs4 import BeautifulSoup
 
 FIELDS = [
-    ('Observations and measurement', 'How telescope measurements constrain asteroid positions, brightness, spectra, and geometry.', ('Astrometry', 'Photometry', 'Spectroscopy', 'Radar,')),
-    ('Dynamics and populations', 'Orbits, spin states, population structure, and the selection effects that shape catalogues.', ('Populations', 'Orbital', 'Rotation', 'Binaries')),
-    ('Surfaces and composition', 'Surface materials and processes inferred from scattering, colour, mineralogy, and meteorites.', ('Scattering', 'Surface-Colour', 'Taxonomy')),
-    ('Interiors and physical properties', 'Size, mass, density, thermal behaviour, and the mechanics of asteroid interiors.', ('Size,', 'Thermal Emission', 'Internal Thermal', 'Rubble Piles')),
-    ('Origins and evolution', 'Formation, collisions, families, and activity across the history of small bodies.', ('Formation', 'Collisions', 'Active Asteroids')),
-    ('Computation and inference', 'Mathematical foundations, uncertainty, numerical verification, and reproducible scientific inference.', ('Mathematical', 'How Asteroid', 'Numerical', 'Statistical', 'Reproducible', 'From Observations')),
-    ('Exploration and samples', 'Spacecraft observations, returned samples, and comparisons between individual asteroid case studies.', ('Spacecraft', 'Returned Samples', 'Comparative', 'Asteroids as')),
-    ('Planetary defence and applications', 'Impact risk, mitigation, engineering feasibility, and the design of future research.', ('Impacts', 'Resources', 'Open Problems')),
+    ('Observations and measurement', ('Astrometry', 'Photometry', 'Spectroscopy', 'Radar,')),
+    ('Dynamics and populations', ('Populations', 'Orbital', 'Rotation', 'Binaries')),
+    ('Surfaces and composition', ('Scattering', 'Surface-Colour', 'Taxonomy')),
+    ('Interiors and physical properties', ('Size,', 'Thermal Emission', 'Internal Thermal', 'Rubble Piles')),
+    ('Origins and evolution', ('Formation', 'Collisions', 'Active Asteroids')),
+    ('Computation and inference', ('Mathematical', 'How Asteroid', 'Numerical', 'Statistical', 'Reproducible', 'From Observations')),
+    ('Exploration and samples', ('Spacecraft', 'Returned Samples', 'Comparative', 'Asteroids as')),
+    ('Planetary defence and applications', ('Impacts', 'Resources', 'Open Problems')),
 ]
 
-def render_map(chapters):
-    nodes=[dict(id='asteroid-research',label='Asteroid research',parent=None,branch='Asteroid research',description='Explore asteroid science from broad research fields to the questions and methods covered in the book.')]
-    grouped=[[] for _ in FIELDS]
+def research_nodes(chapters, folder):
+    """Match each map entry to its editable page and related book reading."""
+    nodes = []
+
+    def add(node_id, label, parent=None, reading=None):
+        source = folder / (node_id + '.html')
+        article = BeautifulSoup(source.read_text(), 'html.parser')
+        if not article.h1 or article.h1.get_text(strip=True) != label:
+            raise ValueError(f'{source}: heading must match {label!r}')
+        question = article.select_one('#problem + p')
+        if not question:
+            raise ValueError(f'{source}: missing problem definition')
+        node = dict(id=node_id, label=label, parent=parent['id'] if parent else None,
+                    branch=parent['branch'] if parent and parent['parent'] else label,
+                    description=question.get_text(' ', strip=True),
+                    href='research-projects/nodes/' + source.name)
+        if reading:
+            node['reading'] = reading
+        nodes.append(node)
+        return node
+
+    root = add('asteroid-research', 'Asteroid research', reading='index.html#chapter-map-heading')
+    grouped = [[] for _ in FIELDS]
     for chapter in chapters:
-        field=next((i for i,(_,_,prefixes) in enumerate(FIELDS) if chapter['title'].startswith(prefixes)),7)
-        grouped[field].append(chapter)
-    directory=[]
-    for i,((label,description,_),group) in enumerate(zip(FIELDS,grouped)):
-        field_id=f'field-{i+1}'
-        nodes.append(dict(id=field_id,label=label,parent=nodes[0]['id'],branch=label,description=description))
-        directory.append(f'<details><summary>{html.escape(label)}</summary>')
+        for i, (_, prefixes) in enumerate(FIELDS):
+            if chapter['title'].startswith(prefixes):
+                grouped[i].append(chapter)
+                break
+        else:
+            raise ValueError(f"Assign a research field to {chapter['title']!r} in FIELDS")
+    for i, ((label, _), group) in enumerate(zip(FIELDS, grouped), 1):
+        field = add(f'field-{i}', label, root)
         for chapter in group:
-            chapter_id='area-'+chapter['slug']
-            chapter_href=chapter['slug']+'.html'
-            soup=BeautifulSoup(chapter['body'],'html.parser')
-            first=soup.find('p')
-            description=first.get_text(' ',strip=True) if first else 'Explore this research area in the associated book chapter.'
-            nodes.append(dict(id=chapter_id,label=chapter['title'],parent=field_id,branch=label,description=description,href=chapter_href))
-            directory.append(f'<details><summary>{html.escape(chapter["title"])}</summary><p><a href="{chapter_href}" data-topic="{chapter_id}">Explore this research area</a></p><ul>')
-            for j,section in enumerate(chapter['sections']):
-                if section['title'].lower() in ('references','bibliography'): continue
-                node_id=f'{chapter_id}-topic-{j+1}'
-                target=soup.find(id=section['id'])
-                paragraph=target.find_next('p') if target else None
-                # Do not borrow a paragraph from a later section.
-                text=paragraph.get_text(' ',strip=True) if paragraph and paragraph.find_previous('h2') is not None and paragraph.find_previous('h2').get('id')==section['id'] else f'{section["title"]} is explored in {chapter["title"]}.'
-                href=chapter_href+'#'+section['id']
-                nodes.append(dict(id=node_id,label=section['title'],parent=chapter_id,branch=label,description=text,href=href))
-                directory.append(f'<li><a href="{html.escape(href)}" data-topic="{node_id}">{html.escape(section["title"])}</a></li>')
-            directory.append('</ul></details>')
-        directory.append('</details>')
-    assert len({node['id'] for node in nodes})==len(nodes)
+            reading = chapter['slug'] + '.html'
+            area = add('area-' + chapter['slug'], chapter['title'], field, reading)
+            for j, section in enumerate(chapter['sections'], 1):
+                if section['title'].lower() in ('references', 'bibliography'):
+                    continue
+                add(f"{area['id']}-topic-{j}", section['title'], area, reading + '#' + section['id'])
+    sources = {source.stem for source in folder.glob('*.html')}
+    unused = sources - {node['id'] for node in nodes}
+    if unused:
+        raise ValueError(f'Unlinked research pages: {sorted(unused)}')
+    return nodes
+
+
+def render_map(nodes, children):
+    def entry(node):
+        link = f'<a id="{node["id"]}" href="{node["href"]}">{html.escape(node["label"])}</a>'
+        child_nodes = children[node['id']]
+        if not child_nodes:
+            return link
+        items = ''.join(f'<li>{entry(child)}</li>' for child in child_nodes)
+        if not node['parent']:
+            return f'<p>{link}</p><ul>{items}</ul>'
+        label = html.escape(node['label'])
+        if node['id'].startswith('area-'):
+            label = f"Chapter {int(node['id'].split('-')[1])} · {label}"
+        return f'<details><summary>{label}</summary><p>{link}</p><ul>{items}</ul></details>'
+
+    directory = entry(nodes[0])
     data=json.dumps(nodes,ensure_ascii=False).replace('<','\\u003c')
     return '''<section class="research-atlas" aria-labelledby="atlas-heading">
 <div class="atlas-intro"><div><h2 id="atlas-heading">Map of asteroid research</h2><p>Follow a field into its research areas, questions, and methods.</p></div><p id="atlas-map-count"></p></div>
@@ -61,8 +90,40 @@ def render_map(chapters):
 <div class="atlas-graph-controls"><button id="atlas-zoom-in" aria-label="Zoom in" type="button">+</button><button id="atlas-zoom-out" aria-label="Zoom out" type="button">−</button><button id="atlas-fit" type="button">Fit graph</button></div>
 <p class="atlas-graph-help">Drag to explore · Scroll to zoom · Select a topic</p>
 </section><aside id="atlas-detail" class="atlas-detail" aria-label="Selected research topic" aria-live="polite"></aside></div>
-<p class="atlas-note">Connections group broader fields into narrower topics; they are not prerequisites. Topics and reading links are drawn from the book. This is a research-area map, not a list of active projects.</p>
-<details class="atlas-directory"><summary>Browse the research topic directory</summary><p>All areas and reading links are available here, with or without JavaScript.</p>'''+''.join(directory)+'''</details>
-<noscript><p>The interactive graph requires JavaScript. Use the research topic directory above to browse every topic and open its chapter.</p></noscript>
+<p class="atlas-note">The map groups topics by research field. Each page proposes a study based on the book. These proposals do not imply an active project.</p>
+<details class="atlas-directory"><summary>Browse the research topic directory</summary><p>Open any topic to read its problem definition, known results and proposed research direction.</p>'''+directory+'''</details>
+<noscript><p>The interactive graph requires JavaScript. Use the research topic directory above to open any research page.</p></noscript>
 <script id="atlas-topic-data" type="application/json">'''+data+'''</script>
 <script defer src="assets/research-map.js"></script></section>'''
+
+
+def research_pages(nodes, folder):
+    by_id = {node['id']: node for node in nodes}
+    children = {key: [] for key in by_id}
+    for node in nodes:
+        if node['parent']:
+            children[node['parent']].append(node)
+
+    def link(node):
+        return f'<a href="{node["href"]}">{html.escape(node["label"])}</a>'
+
+    yield 'research-projects/index.html', 'Research Projects', (folder/'index.html').read_text().replace(
+        '<!-- RESEARCH MAP -->', render_map(nodes, children))
+    for node in nodes:
+        key = node['id']
+        crumbs = [f'<a href="research-projects/index.html#{key}">Research map</a>']
+        parent = by_id.get(node['parent'])
+        while parent:
+            crumbs.insert(1, link(parent))
+            parent = by_id.get(parent['parent'])
+        body = '<nav aria-label="Research path">' + ' / '.join(crumbs) + '</nav>'
+        if key.startswith('area-'):
+            body += f'<p class="kicker">Chapter {int(key.split("-")[1])}</p>'
+        body += (folder/'nodes'/(key+'.html')).read_text()
+        if node.get('reading'):
+            body += f'<p><a href="{html.escape(node["reading"])}">Read the related book section</a></p>'
+        if children[key]:
+            body += '<h2>Explore related topics</h2><ul>'
+            body += ''.join(f'<li>{link(child)}</li>' for child in children[key])
+            body += '</ul>'
+        yield node['href'], node['label'], body

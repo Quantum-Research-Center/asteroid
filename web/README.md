@@ -1,9 +1,8 @@
 # Asteroid Research — web edition
 
-The production target is GitHub Pages for `Quantum-Research-Center/astroid`:
-https://quantum-research-center.github.io/astroid/ (available after the first successful deployment).
+GitHub Pages serves the [web edition](https://quantumresearch.center/asteroid/) from the `Quantum-Research-Center/asteroid` repository.
 
-The web edition is generated from `../Asteroid Research Encyclopedia.tex`. Do not edit generated chapter HTML. The manuscript and its existing PDF are left unchanged.
+Edit [`index.html`](index.html) to change the homepage and shared page layout. The build fills in the chapter list, first chapter link, and `<!-- CHAPTER MAP -->` from `../Asteroid Research Encyclopedia.tex`. GitHub Pages serves the resulting `web/dist/index.html` at the site root.
 
 The Research Projects subpage is maintained in [`research-projects/`](research-projects/README.md) and generated at `research-projects/index.html`. It is linked from the landing page and the shared sidebar.
 
@@ -20,7 +19,9 @@ python3 web/scripts/check.py
 python3 -m http.server 8765 --directory web/dist
 ```
 
-Open http://localhost:8765. The output is a portable static site; deploy the contents of `web/dist/` to any static host. Rebuilding reuses SVG diagrams identified by a hash of their LaTeX source. Delete `web/dist/` for a clean rebuild. Search needs HTTP serving, rather than opening files directly.
+Open http://localhost:8765 for the complete site, including search. After building, you can also open `web/index.html` directly. Its navigation links point into `dist/`, and the builder removes that prefix in the published HTML. Search requires HTTP.
+
+Deploy the contents of `web/dist/` to any static host. Rebuilding reuses SVG diagrams identified by a hash of their LaTeX source. Delete `web/dist/` for a clean rebuild.
 
 The build includes all numbered manuscript chapters, including the two existing chapters titled “Impacts and Planetary Defence”. Planning material before the first chapter is not part of the reader. The PDF download copies the existing PDF; compile the manuscript separately before rebuilding if you want a refreshed PDF.
 
@@ -30,9 +31,9 @@ Equations use MathJax 3 from jsDelivr, which requires a network connection; the 
 
 The repository's `.github/workflows/pages.yml` builds and checks the web edition on pull requests and pushes to `main`. Successful pushes to `main` also deploy `web/dist/` to GitHub Pages. The workflow can also be run manually from the Actions tab on `main`.
 
-For the initial setup, open the repository's **Settings → Pages** and set **Source** to **GitHub Actions**. Commit and push the web edition and workflow to `main`. No generated HTML needs to be committed. The workflow installs Pandoc, TeX Live, Poppler, and the Python dependencies automatically.
+The publishing source under **Settings → Pages** is **GitHub Actions**. The workflow installs Pandoc, TeX Live, Poppler, and the Python dependencies automatically. No generated HTML needs to be committed.
 
-All internal assets, chapter links, and search requests use relative URLs, so the `/astroid/` project path works without a custom domain or URL rewriting. Only the built web directory is published; manuscript build logs and auxiliary files stay out of the website.
+Internal assets, chapter links, and search requests use relative URLs so they work under `/asteroid/`. Only the built web directory is published. Manuscript build logs and auxiliary files stay out of the website.
 
 ## Design and licensing
 

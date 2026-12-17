@@ -11,6 +11,6 @@ python3 web/scripts/build.py
 python3 web/scripts/check.py
 ```
 
-The web edition targets GitHub Pages at https://quantum-research-center.github.io/astroid/ after deployment. GitHub Actions rebuilds and checks it on pushes to `main`; select **GitHub Actions** in the repository's **Settings → Pages** to enable publishing.
+Read the [web edition on GitHub Pages](https://quantumresearch.center/asteroid/). On pushes to `main`, GitHub Actions builds and checks the site, then publishes the contents of `web/dist/`.
 
 See the [web edition instructions](web/README.md) for prerequisites, previewing, and deployment.

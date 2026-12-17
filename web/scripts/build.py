@@ -3,7 +3,7 @@
 from pathlib import Path
 import argparse, concurrent.futures, hashlib, html, json, re, shutil, subprocess, tempfile
 from bs4 import BeautifulSoup
-from research_map import render_map
+from research_map import research_nodes, research_pages
 ROOT=Path(__file__).resolve().parents[2]
 WEB=ROOT/'web'; OUT=WEB/'dist'
 SOURCE=ROOT/'Asteroid Research Encyclopedia.tex'
@@ -121,27 +121,49 @@ def build():
             if a['href'][1:] in bib_numbers: a.string=bib_numbers[a['href'][1:]]
         c['body']=str(soup)
     nav=''.join(f'<li><a href="{c["slug"]}.html">{html.escape(c["title"])}</a></li>' for c in chapters)
-    def page(title,body,current='index.html',toc='',pager=''):
-        navigation=nav.replace(f'href="{current}"',f'aria-current="page" href="{current}"')
-        projects_current='aria-current="page" ' if current=='research-projects/index.html' else ''
-        markup = f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{html.escape(title)} · Asteroid Research</title><meta name="description" content="Asteroid Research: a structured guide to observing, modelling, and interpreting small bodies, by Mithilesh Kumar and Upasana Rai."><script>try{{document.documentElement.dataset.theme=localStorage.getItem('asteroid-theme')||'light'}}catch(e){{}}</script><link rel="stylesheet" href="assets/book.css"><script defer src="assets/book.js"></script><script>window.MathJax={{tex:{{inlineMath:[['\\\\(','\\\\)']],tags:'ams'}},options:{{skipHtmlTags:['script','noscript','style','textarea','pre','code']}}}};</script><script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script></head><body><a class="skip-link" href="#main">Skip to content</a><aside class="sidebar" id="navigation"><a class="brand" href="index.html"><span class="orbit" aria-hidden="true">◉</span><span>Asteroid Research<small>A research handbook</small></span></a><label for="search">Search the book</label><input id="search" type="search" placeholder="Topics, concepts, equations…"><p id="search-status" role="status"></p><ol id="search-results" hidden></ol><nav aria-label="Book contents"><a class="overview" href="index.html">About this book</a><a class="overview" {projects_current}href="research-projects/index.html">Research Projects</a><p class="nav-label">Contents</p><ol class="chapters">{navigation}</ol></nav><a class="institution" href="https://quantumresearch.center">Quantum Research Center</a></aside><div class="book-body"><header class="toolbar"><button id="menu" aria-expanded="false" aria-controls="navigation">Contents</button><a href="index.html">Asteroid Research / Web edition</a><button id="font" aria-label="Increase reading text size">Aa</button><button id="theme" aria-label="Toggle dark mode">Dark mode</button><a href="book.pdf" download>PDF</a></header><div class="reading-layout"><main id="main" tabindex="-1">{body}{pager}</main><aside class="on-page" aria-label="On this page">{toc}</aside></div><footer>Asteroid Research · Mithilesh Kumar &amp; Upasana Rai<br>Web edition generated from the book manuscript. <a href="https://github.com/Quantum-Research-Center/quantumresearchcenter">Design reference</a></footer></div></body></html>'''
+    # The editable homepage links into dist/ when opened directly. Published
+    # pages already live in dist/, so use book-relative paths in the template.
+    source_page = BeautifulSoup((WEB/'index.html').read_text(), 'html.parser')
+    for link in source_page.select('a[href^="dist/"]'):
+        link['href'] = link['href'].removeprefix('dist/')
+    template = str(source_page)
+    def page(title,body=None,current='index.html',toc='',pager=''):
+        soup=BeautifulSoup(template,'html.parser')
+        if current == 'research-projects/index.html':
+            soup.body['class'] = ['research-page']
+            soup.select_one('#navigation').decompose()
+            soup.select_one('#menu').decompose()
+            soup.select_one('.toolbar a[href="index.html"]').string = '← Back to the book'
+        else:
+            chapter_list=soup.select_one('ol.chapters')
+            chapter_list.clear()
+            chapter_list.extend(BeautifulSoup(nav,'html.parser'))
+            if current.startswith('research-projects/nodes/'):
+                soup.select_one('nav a[href="research-projects/index.html"]')['aria-current']='location'
+            else:
+                soup.select_one(f'nav a[href="{current}"]')['aria-current']='page'
+        if body is None:
+            soup.select_one('#start-reading')['href']=chapters[0]['slug']+'.html'
+            return str(soup).replace('<!-- CHAPTER MAP -->',chapter_map(chapters))
+        soup.title.string=f'{title} · Asteroid Research'
+        soup.main.clear()
+        soup.main.extend(BeautifulSoup(body+pager,'html.parser'))
+        if toc:
+            soup.select_one('.on-page').extend(BeautifulSoup(toc,'html.parser'))
         if '/' in current:
             depth = len(Path(current).parts)-1
-            soup = BeautifulSoup(markup, 'html.parser')
-            if current=='research-projects/index.html': soup.body['class']=['research-page']
             for tag in soup.select('[href], [src]'):
                 for attribute in ('href', 'src'):
                     url = tag.get(attribute, '')
                     if url and not url.startswith(('#', '/', 'https:', 'http:', 'mailto:', 'data:')):
                         tag[attribute] = '../'*depth + url
-            return str(soup)
-        return markup
-    projects_body=(WEB/'research-projects'/'index.html').read_text().replace('<!-- RESEARCH MAP -->',render_map(chapters))
-    projects_out=OUT/'research-projects'
-    projects_out.mkdir(exist_ok=True)
-    (projects_out/'index.html').write_text(page('Research Projects',projects_body,current='research-projects/index.html'))
-    intro='''<div class="title-page"><p class="kicker">The web edition</p><h1>Asteroid Research</h1><p class="subtitle">A structured guide to observing, modelling, and interpreting small bodies</p><p class="byline">Mithilesh Kumar and Upasana Rai</p></div><p class="lead">From a point of light to a physical world: explore how observations, mathematical models, and experiments reveal the nature and history of asteroids.</p><div class="entry-links"><a class="primary" href="'''+chapters[0]['slug']+'''.html">Start reading</a><a href="book.pdf">Read the PDF</a><a href="research-projects/index.html">Research Projects</a></div>'''+chapter_map(chapters)
-    (OUT/'index.html').write_text(page('Web edition',intro))
+        return str(soup)
+    projects = WEB/'research-projects'
+    nodes = research_nodes(chapters, projects/'nodes')
+    (OUT/'research-projects'/'nodes').mkdir(parents=True, exist_ok=True)
+    for path, title, body in research_pages(nodes, projects):
+        (OUT/path).write_text(page(title, body, current=path))
+    (OUT/'index.html').write_text(page('Web edition'))
     for i,c in enumerate(chapters):
         toc='<p>On this page</p>'+''.join(f'<a href="#{html.escape(s["id"])}">{html.escape(s["title"])}</a>' for s in c['sections'])
         pager='<nav class="pager" aria-label="Chapter navigation">'
