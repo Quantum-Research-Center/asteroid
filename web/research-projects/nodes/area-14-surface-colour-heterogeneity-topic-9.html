@@ -5,3 +5,7 @@
 <p>Uneven cadence and correlated calibration errors can concentrate residuals at particular phases.</p>
 <h2 id="future">Future research direction</h2>
 <p>Replay real observation times with uniform synthetic targets and measure false detections.</p>
+<h2 id="method">Simulation design</h2>
+<p>Generate synthetic rotational light curves with either no colour structure or a prescribed surface patch, then sample them at the timestamps, filter sequence, phase angles and visibility windows of an actual survey. Add photon noise, zeropoint offsets, seeing-dependent errors and time-correlated calibration drift before applying the same colour-map or patch-detection pipeline used for the observations.</p>
+<h2 id="diagnostics">Diagnostics</h2>
+<p>Repeat the experiment across cadence, signal amplitude and noise level. Record the false-positive rate for uniform targets, the recovery rate for injected patches, the inferred patch area and longitude error, and the coverage of the reported uncertainty intervals. A useful control is a null catalogue with the timestamps shuffled between targets while preserving each measurement's uncertainty.</p>

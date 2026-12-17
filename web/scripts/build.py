@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the web edition from the book's canonical LaTeX source."""
 from pathlib import Path
-import argparse, concurrent.futures, hashlib, html, json, re, shutil, subprocess, tempfile
+import argparse, concurrent.futures, hashlib, html, json, os, re, shutil, subprocess, tempfile
 from bs4 import BeautifulSoup
 from research_map import research_nodes, research_pages
 ROOT=Path(__file__).resolve().parents[2]
@@ -51,7 +51,7 @@ def diagram(item):
 \definecolor{OrbitGray}{HTML}{6B7280}
 \begin{document}
 '''
-        (p/'diagram.tex').write_text(pre+code+'\n\\end{document}\n')
+        (p/'diagram.tex').write_text(pre+code+'\n\\end{document}\n', encoding='utf-8')
         run=subprocess.run(['pdflatex','-interaction=nonstopmode','-halt-on-error','diagram.tex'],cwd=p,stdout=subprocess.PIPE)
         if run.returncode:
             raise RuntimeError(f'Diagram {name} failed: '+run.stdout.decode(errors='replace')[-1600:])
@@ -60,10 +60,18 @@ def diagram(item):
 def build():
     OUT.mkdir(exist_ok=True); (OUT/'assets').mkdir(exist_ok=True)
     (OUT/'.nojekyll').touch()
+    pandoc = shutil.which('pandoc')
+    if not pandoc and os.name == 'nt':
+        candidate = Path(os.environ.get('LOCALAPPDATA', '')) / 'Pandoc' / 'pandoc.exe'
+        if candidate.is_file():
+            pandoc = str(candidate)
+    if not pandoc:
+        raise RuntimeError('Pandoc is required to build the web edition.')
+    render_diagrams = bool(shutil.which('pdflatex') and shutil.which('pdftocairo'))
     shutil.copy2(ROOT/'LICENSE',OUT/'LICENSE')
     shutil.copy2(WEB/'NOTICE',OUT/'NOTICE')
     for asset in (WEB/'assets').iterdir(): shutil.copy2(asset, OUT/'assets'/asset.name)
-    source=SOURCE.read_text()
+    source=SOURCE.read_text(encoding='utf-8')
     source=re.sub(r'\\(?:url|href)\{[^}]*\}',lambda m:m[0].replace('%',r'\%'),source)
     # Strip LaTeX comments without swallowing escaped percent signs.
     source=re.sub(r'(?m)(?<!\\)%.*$','',source)
@@ -73,6 +81,8 @@ def build():
         title=clean_title(m[1]); slug=f'{i+1:02d}-'+re.sub(r'[^a-z0-9]+','-',title.lower()).strip('-')
         content=source[m.end():matches[i+1].start() if i+1<len(matches) else source.index(r'\end{document}')]
         def picture(m):
+            if not render_diagrams:
+                return r'\textit{[Diagram omitted: install TeX Live and Poppler to render this figure.]}'
             code=m[0]; name='diagram-'+hashlib.sha256(code.encode()).hexdigest()[:14]
             diagrams.append((name,code))
             return r'\includegraphics{assets/'+name+'.svg}'
@@ -83,7 +93,7 @@ def build():
         content=re.sub(r'\\begin\{thebibliography\}\{[^}]*\}(.*?)\\end\{thebibliography\}',bibliography,content,flags=re.S)
         content=re.sub(r'\\cite[pt]?(?:\[[^\]]*\])?\{([^}]+)\}',lambda m:'['+', '.join(r'\hyperlink{bib-'+k.strip()+'}{'+k.strip()+'}' for k in m[1].split(','))+']',content)
         document='\\documentclass{book}\n\\begin{document}\n'+content+'\n\\end{document}'
-        result=subprocess.run(['pandoc','-f','latex','-t','html5','--mathjax','--wrap=none'],input=document,text=True,capture_output=True)
+        result=subprocess.run([pandoc,'-f','latex','-t','html5','--mathjax','--wrap=none'],input=document,text=True,encoding='utf-8',capture_output=True)
         if result.returncode: raise RuntimeError(f'{title}: {result.stderr}')
         soup=BeautifulSoup(result.stdout,'html.parser')
         for img in soup.find_all('img'):
@@ -123,7 +133,7 @@ def build():
     nav=''.join(f'<li><a href="{c["slug"]}.html">{html.escape(c["title"])}</a></li>' for c in chapters)
     # The editable homepage links into dist/ when opened directly. Published
     # pages already live in dist/, so use book-relative paths in the template.
-    source_page = BeautifulSoup((WEB/'index.html').read_text(), 'html.parser')
+    source_page = BeautifulSoup((WEB/'index.html').read_text(encoding='utf-8'), 'html.parser')
     for link in source_page.select('a[href^="dist/"]'):
         link['href'] = link['href'].removeprefix('dist/')
     template = str(source_page)
@@ -162,8 +172,8 @@ def build():
     nodes = research_nodes(chapters, projects/'nodes')
     (OUT/'research-projects'/'nodes').mkdir(parents=True, exist_ok=True)
     for path, title, body in research_pages(nodes, projects):
-        (OUT/path).write_text(page(title, body, current=path))
-    (OUT/'index.html').write_text(page('Web edition'))
+        (OUT/path).write_text(page(title, body, current=path), encoding='utf-8')
+    (OUT/'index.html').write_text(page('Web edition'), encoding='utf-8')
     for i,c in enumerate(chapters):
         toc='<p>On this page</p>'+''.join(f'<a href="#{html.escape(s["id"])}">{html.escape(s["title"])}</a>' for s in c['sections'])
         pager='<nav class="pager" aria-label="Chapter navigation">'
@@ -171,12 +181,12 @@ def build():
             if 0<=n<len(chapters): pager+=f'<a href="{chapters[n]["slug"]}.html"><small>{label}</small>{html.escape(chapters[n]["title"])}</a>'
         pager+='</nav>'
         body='<div class="title-page"><p class="kicker">Asteroid Research</p><h1>'+html.escape(c['title'])+'</h1></div>'+c['body']
-        (OUT/(c['slug']+'.html')).write_text(page(c['title'],body,c['slug']+'.html',toc,pager))
+        (OUT/(c['slug']+'.html')).write_text(page(c['title'],body,c['slug']+'.html',toc,pager), encoding='utf-8')
     index=[]
     for c in chapters:
         soup=BeautifulSoup(c['body'],'html.parser')
         index.append(dict(title=c['title'],url=c['slug']+'.html',text=soup.get_text(' ',strip=True)))
-    (OUT/'search.json').write_text(json.dumps(index,ensure_ascii=False))
+    (OUT/'search.json').write_text(json.dumps(index,ensure_ascii=False), encoding='utf-8')
     shutil.copy2(SOURCE,OUT/'book-source.tex')
     pdf=ROOT/'Asteroid Research Encyclopedia.pdf'
     if pdf.exists(): shutil.copy2(pdf,OUT/'book.pdf')

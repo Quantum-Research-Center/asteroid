@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from bs4 import BeautifulSoup
 root=Path(__file__).resolve().parents[1]/'dist'
-pages={p:BeautifulSoup(p.read_text(),'html.parser') for p in root.rglob('*.html')}
+pages={p:BeautifulSoup(p.read_text(encoding='utf-8'),'html.parser') for p in root.rglob('*.html')}
 errors=[]
 if root/'index.html' not in pages:
     errors.append('Missing GitHub Pages homepage at web/dist/index.html')
@@ -36,7 +36,7 @@ else:
                 errors.append(f'{name}: missing or empty {title}')
 
 preview = root.parent/'index.html'
-preview_page = BeautifulSoup(preview.read_text(), 'html.parser')
+preview_page = BeautifulSoup(preview.read_text(encoding='utf-8'), 'html.parser')
 if root/'index.html' in pages:
     published = pages[root/'index.html']
     for selector in ('.entry-links a', '.toolbar a', 'a.overview', 'a.brand'):

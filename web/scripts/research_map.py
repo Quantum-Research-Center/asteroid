@@ -20,7 +20,7 @@ def research_nodes(chapters, folder):
 
     def add(node_id, label, parent=None, reading=None):
         source = folder / (node_id + '.html')
-        article = BeautifulSoup(source.read_text(), 'html.parser')
+        article = BeautifulSoup(source.read_text(encoding='utf-8'), 'html.parser')
         if not article.h1 or article.h1.get_text(strip=True) != label:
             raise ValueError(f'{source}: heading must match {label!r}')
         question = article.select_one('#problem + p')
@@ -107,7 +107,7 @@ def research_pages(nodes, folder):
     def link(node):
         return f'<a href="{node["href"]}">{html.escape(node["label"])}</a>'
 
-    yield 'research-projects/index.html', 'Research Projects', (folder/'index.html').read_text().replace(
+    yield 'research-projects/index.html', 'Research Projects', (folder/'index.html').read_text(encoding='utf-8').replace(
         '<!-- RESEARCH MAP -->', render_map(nodes, children))
     for node in nodes:
         key = node['id']
@@ -119,7 +119,7 @@ def research_pages(nodes, folder):
         body = '<nav aria-label="Research path">' + ' / '.join(crumbs) + '</nav>'
         if key.startswith('area-'):
             body += f'<p class="kicker">Chapter {int(key.split("-")[1])}</p>'
-        body += (folder/'nodes'/(key+'.html')).read_text()
+        body += (folder/'nodes'/(key+'.html')).read_text(encoding='utf-8')
         if node.get('reading'):
             body += f'<p><a href="{html.escape(node["reading"])}">Read the related book section</a></p>'
         if children[key]:

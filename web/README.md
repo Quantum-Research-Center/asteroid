@@ -10,7 +10,7 @@ The landing page includes a linked chapter graph with six collapsible topic bran
 
 ## Build and preview
 
-Requires Python 3, Pandoc, and TeX Live with `pdflatex`, TikZ, PGFPlots and the standalone class, plus Poppler's `pdftocairo`.
+Requires Python 3 and Pandoc. TeX Live with `pdflatex`, TikZ, PGFPlots and the standalone class, plus Poppler's `pdftocairo`, is optional for rendering manuscript diagrams; without it, the HTML build still completes and marks diagrams as omitted.
 
 ```sh
 python3 -m pip install -r web/requirements.txt
