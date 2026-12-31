@@ -39,7 +39,7 @@ preview = root.parent/'index.html'
 preview_page = BeautifulSoup(preview.read_text(), 'html.parser')
 if root/'index.html' in pages:
     published = pages[root/'index.html']
-    for selector in ('.entry-links a', '.toolbar a', 'a.overview', 'a.brand'):
+    for selector in ('.entry-links a', '.book-toolbar a', 'a.overview', 'a.brand'):
         targets = [a['href'] for a in published.select(selector)]
         if [a['href'] for a in preview_page.select(selector)] != ['dist/' + url for url in targets]:
             errors.append(f'web/index.html: {selector} links must point to the built site')

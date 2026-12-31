@@ -30,6 +30,11 @@ jobs:
         run: .venv/bin/python web/scripts/build.py
       - name: Check pages, assets, and cross-references
         run: .venv/bin/python web/scripts/check.py
+      # The bar, breadcrumb and appearance setting of quantumresearch.center, on every page that is not a redirect.
+      # The site builds both files (scripts/project_bar.py in its repository) and a change there needs no deploy here.
+      - name: Add the site's bar
+        run: |
+          grep -rLZiE --include='*.html' 'http-equiv="?refresh' web/dist | xargs -0 sed -i 's#</head>#<link rel="stylesheet" href="/assets/project-bar.css"><script src="/assets/project-bar.js" data-project="Asteroid research"></script></head>#'
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
         with:

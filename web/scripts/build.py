@@ -133,7 +133,7 @@ def build():
             soup.body['class'] = ['research-page']
             soup.select_one('#navigation').decompose()
             soup.select_one('#menu').decompose()
-            soup.select_one('.toolbar a[href="index.html"]').string = '← Back to the book'
+            soup.select_one('.book-toolbar a[href="index.html"]').string = '← Back to the book'
         else:
             chapter_list=soup.select_one('ol.chapters')
             chapter_list.clear()
