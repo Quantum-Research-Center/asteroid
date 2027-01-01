@@ -30,6 +30,13 @@ jobs:
         run: .venv/bin/python web/scripts/build.py
       - name: Check pages, assets, and cross-references
         run: .venv/bin/python web/scripts/check.py
+      # The studies on the other branches, and the page that lists them. Pushing a branch does not start this workflow;
+      # scripts/studies.py publish, in the research repository, does.
+      - name: Add the active branches
+        continue-on-error: true
+        uses: Quantum-Research-Center/research/.github/actions/active-branches@main
+        with:
+          site: web/dist
       # The bar, breadcrumb and appearance setting of quantumresearch.center, on every page that is not a redirect.
       # The site builds both files (scripts/project_bar.py in its repository) and a change there needs no deploy here.
       - name: Add the site's bar
