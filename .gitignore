@@ -1,0 +1,12 @@
+# LaTeX build files: pdflatex and latexmk write these next to the manuscript.
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.synctex(busy)
+__pycache__/
